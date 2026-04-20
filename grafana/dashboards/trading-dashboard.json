@@ -17,8 +17,8 @@
   },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
-  "id": 2,
+  "graphTooltip": 1,
+  "id": null,
   "links": [],
   "liveNow": false,
   "panels": [
@@ -54,7 +54,7 @@
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "spanNulls": false,
             "stacking": {
               "group": "A",
@@ -79,31 +79,37 @@
       },
       "gridPos": {
         "h": 12,
-        "w": 12,
+        "w": 18,
         "x": 0,
         "y": 0
       },
-      "id": 2,
+      "id": 1,
       "options": {
+        "candleStyle": "candles",
+        "colorStrategy": "open-close",
+        "downColor": "#ef5350",
+        "includeAllFields": false,
         "legend": {
           "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
+        "mode": "candles",
         "tooltip": {
           "mode": "single",
           "sort": "none"
-        }
+        },
+        "upColor": "#26a69a"
       },
       "targets": [
         {
-          "query": "from(bucket: \"market_data\") |> range(start: -1h) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"BINANCE:BTCUSDT\") |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> yield(name: \"ohlc\")",
+          "query": "from(bucket: \"market_data\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"${symbol}\") |> filter(fn: (r) => r._field == \"open\" or r._field == \"high\" or r._field == \"low\" or r._field == \"close\") |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> keep(columns: [\"_time\", \"open\", \"high\", \"low\", \"close\"])",
           "refId": "A"
         }
       ],
-      "title": "Gráfico de Velas - BTCUSDT",
-      "type": "timeseries"
+      "title": "Gráfico de Velas OHLC - ${symbol}",
+      "type": "candlestick"
     },
     {
       "datasource": {
@@ -113,17 +119,18 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#7eb26d"
           },
           "custom": {
             "axisBorderShow": false,
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "",
+            "axisLabel": "Volumen",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "bars",
-            "fillOpacity": 50,
+            "fillOpacity": 80,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -132,12 +139,12 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "spanNulls": false,
             "stacking": {
               "group": "A",
@@ -162,41 +169,31 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
+        "w": 18,
+        "x": 0,
+        "y": 12
       },
-      "id": 3,
+      "id": 2,
       "options": {
-        "candleStyle": "candles",
-        "colorStrategy": "open-close",
-        "colors": {
-          "down": "red",
-          "up": "green"
-        },
-        "downColor": "red",
-        "includeAllFields": false,
         "legend": {
           "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": false
         },
-        "mode": "candles+volume",
         "tooltip": {
           "mode": "single",
           "sort": "none"
-        },
-        "upColor": "green"
+        }
       },
       "targets": [
         {
-          "query": "from(bucket: \"market_data\") |> range(start: -1h) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"BINANCE:BTCUSDT\" and r._field == \"volume\") |> aggregateWindow(every: 1m, fn: sum) |> yield(name: \"volume\")",
+          "query": "from(bucket: \"market_data\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"${symbol}\" and r._field == \"volume\") |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> keep(columns: [\"_time\", \"_value\"])",
           "refId": "A"
         }
       ],
-      "title": "Volumen por Minuto",
-      "type": "candlestick"
+      "title": "Gráfico de Barras Inferior - Volumen por Minuto",
+      "type": "timeseries"
     },
     {
       "datasource": {
@@ -208,6 +205,7 @@
           "color": {
             "mode": "thresholds"
           },
+          "decimals": 2,
           "fieldMinMax": false,
           "mappings": [],
           "thresholds": {
@@ -223,17 +221,17 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
       },
-      "id": 1,
+      "id": 3,
       "options": {
         "colorMode": "value",
         "graphMode": "area",
         "justifyMode": "auto",
-        "orientation": "vertical",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -245,25 +243,79 @@
         "showThresholdMarkers": true,
         "textMode": "auto"
       },
-      "pluginVersion": "10.2.0",
       "targets": [
         {
-          "query": "from(bucket: \"market_data\") |> range(start: -5m) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"BINANCE:BTCUSDT\") |> last() |> yield(name: \"last\")",
+          "query": "from(bucket: \"market_data\") |> range(start: -15m) |> filter(fn: (r) => r._measurement == \"ohlc\" and r.symbol == \"${symbol}\" and r._field == \"close\") |> last()",
           "refId": "A"
         }
       ],
-      "title": "Último Precio BTCUSDT",
+      "title": "Último Precio",
       "type": "stat"
+    },
+    {
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 4
+      },
+      "id": 4,
+      "options": {
+        "content": "# ${symbol}\n**Símbolo seleccionado**",
+        "mode": "markdown"
+      },
+      "title": "Indicador de Símbolo",
+      "type": "text"
+    },
+    {
+      "gridPos": {
+        "h": 12,
+        "w": 6,
+        "x": 18,
+        "y": 8
+      },
+      "id": 5,
+      "options": {
+        "maxItems": 10,
+        "sortOrder": 1,
+        "stateFilter": {
+          "firing": true,
+          "pending": true,
+          "normal": false,
+          "noData": true,
+          "error": true
+        },
+        "viewMode": "list"
+      },
+      "title": "Alertas Activas",
+      "type": "alertlist"
     }
   ],
   "refresh": "5s",
   "schemaVersion": 38,
   "tags": [
     "trading",
-    "crypto"
+    "crypto",
+    "ohlc",
+    "alerts"
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "current": {
+          "selected": false,
+          "text": "BINANCE:BTCUSDT",
+          "value": "BINANCE:BTCUSDT"
+        },
+        "description": "Ejemplo: BINANCE:BTCUSDT",
+        "hide": 0,
+        "label": "Símbolo",
+        "name": "symbol",
+        "query": "BINANCE:BTCUSDT",
+        "skipUrlSync": false,
+        "type": "textbox"
+      }
+    ]
   },
   "time": {
     "from": "now-30m",
@@ -271,8 +323,8 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Trading Monitor Saul Ramos",
-  "uid": "trading-dashboard",
-  "version": 4,
+  "title": "Trading Monitor - Terminal",
+  "uid": "trading-monitor-terminal",
+  "version": 1,
   "weekStart": ""
 }

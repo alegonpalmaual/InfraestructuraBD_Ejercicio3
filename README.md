@@ -1,11 +1,16 @@
-# Trading Platform — Monitor de Mercado en Tiempo Real
+# Trading Platform — Plataforma de monitoreo de mercado en tiempo real
 
-## Arquitectura (Kappa)
-```
+## Descripción general
+
+Este proyecto implementa un pipeline de datos en tiempo real para consumir operaciones de mercado, procesarlas como velas OHLC y visualizarlas en Grafana. La solución sigue un enfoque de tipo **Kappa**, donde todo el flujo parte de eventos en streaming y se procesa de extremo a extremo sin una capa batch separada.
+   
+## Esquema de arquitectura
+
+```text
 Finnhub WebSocket
       │  (wss)
       ▼
-finnhub_producer.py   ←  corre en el HOST
+finnhub_producer.py   ←  se ejecuta en el HOST
       │  localhost:9092
       ▼
    Kafka (docker)
@@ -15,68 +20,83 @@ Spark Structured Streaming (docker)
       │  micro-batches cada 10 s
       ▼
    InfluxDB 2.7 (docker)
-      │  Flux queries
+      │  consultas Flux
       ▼
    Grafana 10.2 (docker)
 ```
 
-### Componentes
+## Servicios involucrados
 
-| Servicio | Puerto host | Descripción |
-|---|---|---|
-| Zookeeper | 2181 | Coordinador de Kafka |
-| Kafka | 9092 | Broker (listener externo para el producer) |
-| Kafka | 19092 | Listener interno para Spark |
-| Spark Master UI | 8080 | Monitor de jobs |
+| Servicio | Puerto en host | Función |
+|---|---:|---|
+| Zookeeper | 2181 | Coordinación interna de Kafka |
+| Kafka | 9092 | Listener externo utilizado por el producer |
+| Kafka | 19092 | Listener interno usado por Spark |
+| Spark Master UI | 8080 | Interfaz de monitoreo de jobs |
 | Spark Worker UI | 8081 | Estado del worker |
-| InfluxDB | 8086 | TSDB — almacena velas OHLC |
-| Grafana | 3000 | Dashboard y alertas |
+| InfluxDB | 8086 | Base de datos de series temporales |
+| Grafana | 3000 | Visualización y sistema de alertas |
 
 ---
 
 ## Requisitos previos
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y corriendo
-- Python 3.9 o superior instalado en el host
-- Token de API de Finnhub (gratuito en <https://finnhub.io/dashboard>)
+Antes de ejecutar el entorno, asegúrate de contar con lo siguiente:
+
+- Docker Desktop instalado y en ejecución
+- Python 3.9 o superior disponible en el host
+- Un token de Finnhub, que puedes obtener gratuitamente en <https://finnhub.io/dashboard>
 
 ---
 
-## Pasos para levantar el entorno
+## Puesta en marcha
 
-### 1. Clona el repositorio
+### 1. Clonar el repositorio
+
 ```bash
 git clone <url-del-repo>
 cd trading-platform
 ```
 
-### 2. Obtén tu token de Finnhub
+### 2. Obtener la API key de Finnhub
 
-Regístrate gratis en <https://finnhub.io/dashboard> y copia tu API key.
+Crea una cuenta gratuita en <https://finnhub.io/dashboard> y copia el token generado.
 
-### 3. Edita el producer
+### 3. Configurar el producer
 
-Abre `producer/finnhub_producer.py` y sustituye:
+Abre el archivo `producer/finnhub_producer.py` y reemplaza el valor del token:
+
 ```python
 FINNHUB_TOKEN = "TU_TOKEN_AQUI"
 ```
-### 3.1 instalar python : " python.exe -m pip install --upgrade pip
-### 3.2 instalar requerimientos: " pip install -r examples/requirements.txt 
-### 4. Construye y levanta la infraestructura Docker
+
+### 4. Preparar Python en el host
+
+Actualiza `pip`:
+
 ```bash
-# Primera vez: construye la imagen Spark personalizada
-# Tarda ~3-5 min porque descarga los JARs de Kafka desde Maven Central
+python.exe -m pip install --upgrade pip
+```
+
+Instala los requerimientos del proyecto:
+
+```bash
+pip install -r examples/requirements.txt
+```
+
+### 5. Construir y levantar la infraestructura con Docker
+
+La primera vez es necesario construir la imagen personalizada de Spark. Este proceso puede tardar algunos minutos porque descarga dependencias desde Maven Central.
+
+```bash
 docker compose build
-
-# Levanta todos los servicios en segundo plano
 docker compose up -d
-
-# Comprueba que todos los contenedores están corriendo
 docker compose ps
 ```
 
-Deberías ver 6 contenedores en estado `Up`:
-```
+Al finalizar, deberías ver 6 contenedores en estado `Up`:
+
+```text
 trading-zookeeper   Up
 trading-kafka       Up
 trading-influxdb    Up
@@ -85,24 +105,28 @@ spark-worker        Up
 trading-grafana     Up
 ```
 
-### 5. Da permisos al directorio de checkpoints de Spark
+### 6. Crear y habilitar permisos para los checkpoints de Spark
+
 ```bash
 docker exec -u root spark-master mkdir -p /tmp/spark-checkpoints/ohlc
 docker exec -u root spark-master chmod -R 777 /tmp/spark-checkpoints
 ```
 
-### 6. Instala dependencias del producer en el host
+### 7. Instalar dependencias adicionales del producer
+
 ```bash
 pip install confluent-kafka websockets requests
 ```
 
-### 7. Ejecuta el producer
+### 8. Ejecutar el producer
+
 ```bash
 python producer/finnhub_producer.py
 ```
 
-Verás logs como:
-```
+Si todo está correcto, verás mensajes similares a los siguientes:
+
+```text
 ✅ Suscrito a BINANCE:BTCUSDT
 ✅ Suscrito a AAPL
 ✅ Suscrito a INTC
@@ -110,81 +134,92 @@ Verás logs como:
 💰 BINANCE:BTCUSDT  $67432.1000  vol=0.002300
 ```
 
-Deja esta terminal corriendo y abre una nueva para el paso siguiente.
+Mantén esta terminal abierta y usa otra para el siguiente paso.
 
-### 8. Lanza el job de Spark
+### 9. Lanzar el procesamiento en Spark
+
 ```bash
 docker exec spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /opt/spark/apps/ohlc_processor.py
 ```
 
-Cuando veas lo siguiente el pipeline está funcionando de extremo a extremo:
-```
+Cuando aparezcan mensajes como estos, el pipeline ya estará operativo:
+
+```text
 🟢 Procesamiento iniciado. Esperando datos de Kafka…
 ✅ Batch 1: 3 velas guardadas
 ```
 
-> **Importante:** No lances más de un spark-submit a la vez. Si necesitas
-> relanzarlo, ve primero a <http://localhost:8080> y haz clic en **(kill)**
-> en el job anterior para liberar los cores del worker.
+> **Importante:** no ejecutes más de un `spark-submit` al mismo tiempo.  
+> Si necesitas volver a lanzar el job, entra primero en <http://localhost:8080> y detén el proceso anterior con **(kill)** para liberar los recursos del worker.
 
-### 9. Accede a Grafana e importa el dashboard
+### 10. Entrar a Grafana e importar el dashboard
 
 - URL: <http://localhost:3000>
-- Usuario: `admin` / Contraseña: `admin`
+- Usuario: `admin`
+- Contraseña: `admin`
 
-El datasource **InfluxDB** ya está provisionado automáticamente.
+El datasource de **InfluxDB** ya queda configurado automáticamente.
 
-**Pasos para importar el dashboard:**
+#### Importación del dashboard
 
-1. Menú izquierdo → **Dashboards** → **Import**
-2. Sube el archivo `grafana/dashboards/trading-dashboard.json`
-3. Pulsa **Import** o **Import (Overwrite)**
+1. Ve al menú lateral izquierdo
+2. Entra en **Dashboards**
+3. Selecciona **Import**
+4. Carga el archivo `grafana/dashboards/trading-dashboard.json`
+5. Haz clic en **Import** o **Import (Overwrite)**
 
-Deberías ver el dashboard con 3 paneles actualizándose cada 5 segundos:
-- **Último Precio BTCUSDT** — stat con el precio más reciente
-- **Gráfico de Velas - BTCUSDT** — evolución OHLC
-- **Volumen por Minuto** — barras de volumen
+Una vez importado, deberías ver tres paneles actualizándose cada 5 segundos:
 
-> **Nota sobre el UID del datasource:** Si los paneles muestran "No data"
-> tras importar, ve a **Connections → Data sources → InfluxDB** y copia
-> el UID que aparece en la URL del navegador
-> (`/connections/datasources/edit/XXXXXXXX`). Luego reemplaza las 3
-> apariciones de `"uid": "influxdb"` en el JSON por ese UID y vuelve
-> a importar.
+- **Último Precio BTCUSDT**: muestra el valor más reciente
+- **Gráfico de Velas - BTCUSDT**: representación OHLC
+- **Volumen por Minuto**: volumen agregado en barras
 
-### 10. Verifica las alertas
+> **Si Grafana muestra “No data”** después de importar el dashboard, revisa el UID del datasource:
+>
+> 1. Ve a **Connections → Data sources → InfluxDB**
+> 2. Copia el UID que aparece en la URL del navegador (`/connections/datasources/edit/XXXXXXXX`)
+> 3. Sustituye las tres ocurrencias de `"uid": "influxdb"` en el JSON por ese valor
+> 4. Vuelve a importar el dashboard
 
-Ve a **Alerting → Alert rules** en Grafana. Deberías ver la regla
-`Alerta de volatilidad BTCUSDT` provisionada automáticamente. Se dispara
-cuando el spread (high - low) / low supera el 0.5% en los últimos 5 minutos.
+### 11. Comprobar la alerta configurada
 
----
+En Grafana, entra en **Alerting → Alert rules**.  
+Deberías encontrar la regla `Alerta de volatilidad BTCUSDT`, creada automáticamente.
 
-## Flujo de datos detallado
-
-1. **Finnhub WebSocket** emite eventos de trade con formato `{s, p, v, t}`
-   donde `s` = símbolo, `p` = precio, `v` = volumen, `t` = timestamp ms.
-2. El **producer** (`finnhub_producer.py`) normaliza cada evento a
-   `{symbol, price, volume, timestamp}` y lo publica en el topic `trades`
-   de Kafka usando `localhost:9092`.
-3. **Spark Structured Streaming** (`ohlc_processor.py`) consume el topic
-   `trades` desde `kafka:19092` (red interna Docker), parsea el JSON y
-   aplica una *tumbling window* de 1 minuto por símbolo para calcular
-   `open`, `high`, `low`, `close` y `volume` total.
-4. Cada micro-batch (cada 10 s) escribe las velas completadas en
-   **InfluxDB** usando el Line Protocol en el bucket `market_data`.
-5. **Grafana** consulta InfluxDB mediante Flux y renderiza el gráfico de
-   velas, el volumen por minuto, el último precio y las alertas de
-   volatilidad. El dashboard se refresca automáticamente cada 5 segundos.
+Esta alerta se activa cuando el ratio `(high - low) / low` supera el **0.5%** en una ventana reciente de **5 minutos**.
 
 ---
 
-## Solución de problemas comunes
+## Cómo circulan los datos en el sistema
 
-### Spark se cae al arrancar (`Exited (0)`)
+1. **Finnhub WebSocket** emite eventos de mercado con estructura `{s, p, v, t}`:
+   - `s`: símbolo
+   - `p`: precio
+   - `v`: volumen
+   - `t`: timestamp en milisegundos
 
-La imagen `apache/spark:4.0.0` no usa la variable `SPARK_MODE` de Bitnami.
-Los servicios deben tener un `command` explícito en `docker-compose.yml`:
+2. El script `finnhub_producer.py` toma esos eventos, los normaliza al formato `{symbol, price, volume, timestamp}` y los publica en el topic `trades` de Kafka usando `localhost:9092`.
+
+3. El proceso `ohlc_processor.py`, ejecutado con **Spark Structured Streaming**, consume `trades` desde `kafka:19092`, interpreta el JSON y agrupa los datos en ventanas de 1 minuto por símbolo para calcular:
+   - `open`
+   - `high`
+   - `low`
+   - `close`
+   - `volume`
+
+4. Cada micro-batch, que corre cada 10 segundos, escribe las velas cerradas en **InfluxDB** usando Line Protocol dentro del bucket `market_data`.
+
+5. Finalmente, **Grafana** consulta InfluxDB con **Flux** y representa el último precio, las velas, el volumen y las alertas de volatilidad. El dashboard se actualiza automáticamente cada 5 segundos.
+
+---
+
+## Problemas frecuentes y soluciones
+
+### Spark termina al iniciar (`Exited (0)`)
+
+La imagen `apache/spark:4.0.0` no interpreta `SPARK_MODE` como lo hace Bitnami.  
+Por eso, en `docker-compose.yml` es necesario definir el `command` explícitamente:
+
 ```yaml
 spark-master:
   command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
@@ -195,50 +230,52 @@ spark-worker:
 
 ### Error `mkdir of /tmp/spark-checkpoints failed`
 
-El usuario `spark` no tiene permisos de escritura. Ejecuta:
+El usuario `spark` no tiene permisos de escritura sobre esa ruta. Corrígelo con:
+
 ```bash
 docker exec -u root spark-master chmod -R 777 /tmp/spark-checkpoints
 ```
 
 ### Error `NoSuchMethodError: setMinEvictableIdleDuration`
 
-Incompatibilidad entre `commons-pool2` y Spark 4.0. Asegúrate de usar
-la versión `2.12.0` en el `Dockerfile.spark`, no la `2.11.1`:
+Esto suele deberse a una incompatibilidad entre `commons-pool2` y Spark 4.0.  
+Asegúrate de usar la versión `2.12.0` en `Dockerfile.spark`, no `2.11.1`.
+
 ```dockerfile
-curl -fsSL \
-  https://repo1.maven.org/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar \
-  -o /opt/spark/jars/commons-pool2-2.12.0.jar
+curl -fsSL   https://repo1.maven.org/maven2/org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar   -o /opt/spark/jars/commons-pool2-2.12.0.jar
 ```
 
-### Job de Spark en estado WAITING
+### El job de Spark queda en estado `WAITING`
 
-Hay otro job anterior ocupando los cores del worker. Ve a
-<http://localhost:8080>, localiza el job en estado `RUNNING` y haz clic
-en **(kill)**. El job en WAITING pasará a RUNNING automáticamente.
+Esto indica que otro job anterior sigue ocupando los cores del worker.  
+Abre <http://localhost:8080>, busca el job en estado `RUNNING` y detenlo con **(kill)**.  
+Luego el job pendiente debería comenzar automáticamente.
 
-### Kafka no arranca
+### Kafka no inicia correctamente
 
-Asegúrate de que `KAFKA_LISTENERS` está definido en `docker-compose.yml`:
+Verifica que `KAFKA_LISTENERS` esté definido en `docker-compose.yml`:
+
 ```yaml
 KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_INTERNAL://0.0.0.0:19092
 ```
 
-Sin esta variable Kafka no sabe en qué interfaces escuchar y falla al
-arrancar.
+Sin esta variable, Kafka no sabe en qué interfaces debe escuchar.
 
-### Producer no conecta a Kafka
+### El producer no logra conectarse a Kafka
 
-El producer corre en el **host**, por eso usa `localhost:9092`.
-Spark corre **dentro de Docker**, por eso usa `kafka:19092`.
-Ambos listeners están definidos en `KAFKA_ADVERTISED_LISTENERS`.
+Esto ocurre cuando se mezclan listeners internos y externos:
 
-### Paneles de Grafana muestran "No data"
+- El **producer** corre en el host, por lo que debe usar `localhost:9092`
+- **Spark** corre dentro de Docker, por lo que debe usar `kafka:19092`
 
-El UID del datasource en el JSON no coincide con el asignado por Grafana.
-Ver la nota del paso 9.
+Ambas rutas deben estar correctamente declaradas en `KAFKA_ADVERTISED_LISTENERS`.
 
-### Warning "Current batch is falling behind"
+### Grafana muestra “No data”
 
-Es normal en máquinas con recursos limitados. Spark tarda más de 10 s en
-procesar el batch pero los datos llegan correctamente a InfluxDB. No es
-un error.
+Normalmente sucede porque el UID configurado en el JSON del dashboard no coincide con el UID real del datasource creado por Grafana.  
+Revisa la observación indicada en el paso 10.
+
+### Warning `Current batch is falling behind`
+
+En equipos con recursos limitados este mensaje puede aparecer con normalidad.  
+Significa que Spark tarda más de 10 segundos en completar un batch, pero no implica necesariamente pérdida de datos. Si los registros siguen llegando a InfluxDB, el pipeline continúa funcionando.
